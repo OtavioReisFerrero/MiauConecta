@@ -45,3 +45,6 @@ example
 .env
 .env.*
 !.env.example
+
+# arquivos compactados (node_modules.zip passa do limite do GitHub)
+*.zip

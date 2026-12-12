@@ -1,8 +1,11 @@
 
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,6 +13,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { supabase } from '../../lib/supabase';
 
@@ -155,6 +159,7 @@ export default function PublishScreen() {
   // TELA DE SUCESSO
   if (published) {
     return (
+      <SafeAreaView style={styles.screen} edges={['top']}>
       <View style={styles.successScreen}>
         <View style={styles.successIcon}>
           <Text style={styles.successEmoji}>🐾</Text>
@@ -196,21 +201,39 @@ export default function PublishScreen() {
             Criar outra publicação
           </Text>
         </Pressable>
+
+        <Pressable style={styles.backHomeButton} onPress={() => router.replace('/(tabs)')}>
+          <Text style={styles.backHomeText}>Voltar ao início</Text>
+        </Pressable>
       </View>
+      </SafeAreaView>
     );
   }
 
   return (
-    <View style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['top']}>
+      <KeyboardAvoidingView
+        style={styles.keyboardContainer}
+        behavior={Platform.OS === 'ios' ? undefined : 'height'}
+        keyboardVerticalOffset={0}
+      >
       <ScrollView
+        style={styles.formScroll}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+        automaticallyAdjustKeyboardInsets
       >
+        <Pressable style={styles.backButton} onPress={() => router.replace('/(tabs)')}>
+          <Text style={styles.backButtonText}>‹  Voltar ao início</Text>
+        </Pressable>
+
         <Text style={styles.eyebrow}>
           COMPARTILHE COM A COMUNIDADE
         </Text>
 
-        <Text style={styles.title}>
+        <Text style={styles.title} maxFontSizeMultiplier={1.2}>
           Criar publicação
         </Text>
 
@@ -395,7 +418,8 @@ export default function PublishScreen() {
           )}
         </View>
       </ScrollView>
-    </View>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
@@ -405,13 +429,46 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.background,
   },
 
+  keyboardContainer: {
+    flex: 1,
+  },
+
+  formScroll: {
+    flex: 1,
+  },
+
+  backButton: {
+    alignSelf: 'flex-start',
+    paddingVertical: 10,
+    paddingHorizontal: 2,
+    marginBottom: 14,
+  },
+
+  backButtonText: {
+    color: COLORS.dark,
+    fontSize: 15,
+    fontWeight: '700',
+  },
+
+  backHomeButton: {
+    marginTop: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+  },
+
+  backHomeText: {
+    color: COLORS.dark,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+
   content: {
     width: '100%',
     maxWidth: 760,
     alignSelf: 'center',
-    padding: 22,
-    paddingTop: 30,
-    paddingBottom: 35,
+    paddingHorizontal: 22,
+    paddingTop: 18,
+    paddingBottom: 150,
   },
 
   eyebrow: {
@@ -422,10 +479,15 @@ const styles = StyleSheet.create({
   },
 
   title: {
-    fontSize: 29,
+    fontSize: 28,
+    lineHeight: 38,
+    includeFontPadding: true,
     fontWeight: '800',
     color: COLORS.text,
     marginTop: 8,
+    marginBottom: 4,
+    paddingVertical: 3,
+    flexShrink: 1,
   },
 
   subtitle: {

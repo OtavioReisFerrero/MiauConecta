@@ -1,9 +1,12 @@
 
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StatusBar,
@@ -89,6 +92,7 @@ function formatTime(dateString: string) {
 }
 
 export default function HomeScreen() {
+  const feedScrollRef = useRef<ScrollView>(null);
   const [selectedCategory, setSelectedCategory] = useState('Todos');
   const [search, setSearch] = useState('');
 
@@ -106,20 +110,18 @@ export default function HomeScreen() {
   const [commentText, setCommentText] = useState('');
   const [sendingComment, setSendingComment] = useState(false);
   const [loadingLikeId, setLoadingLikeId] = useState<string | null>(null);
-  const [openMenuPostId, setOpenMenuPostId] = useState<string | null>(null);
-  const [reportingPostId, setReportingPostId] = useState<string | null>(null);
-  const [reportReason, setReportReason] = useState('');
-  const [reportDetails, setReportDetails] = useState('');
-  const [submittingReport, setSubmittingReport] = useState(false);
-  const [reportMessage, setReportMessage] = useState('');
-  const [reportedPostIds, setReportedPostIds] = useState<string[]>([]);
-  const [openMenuCommentId, setOpenMenuCommentId] = useState<string | null>(null);
-  const [reportingCommentId, setReportingCommentId] = useState<string | null>(null);
-  const [commentReportReason, setCommentReportReason] = useState('');
-  const [commentReportDetails, setCommentReportDetails] = useState('');
-  const [submittingCommentReport, setSubmittingCommentReport] = useState(false);
-  const [commentReportMessage, setCommentReportMessage] = useState('');
-  const [reportedCommentIds, setReportedCommentIds] = useState<string[]>([]);
+
+  // Quando o teclado abre, desloca o feed para deixar o campo de comentário
+  // mais distante da borda superior do teclado.
+  useEffect(() => {
+    const subscription = Keyboard.addListener('keyboardDidShow', () => {
+      setTimeout(() => {
+        feedScrollRef.current?.scrollToEnd({ animated: true });
+      }, 220);
+    });
+
+    return () => subscription.remove();
+  }, []);
 
   // CARREGAR FEED DO SUPABASE
   const loadPosts = useCallback(async () => {
@@ -376,79 +378,6 @@ export default function HomeScreen() {
     }
   }
 
-  // ENVIAR DENÚNCIA DE UMA PUBLICAÇÃO
-  async function handleSubmitReport(post: Post) {
-    if (!currentUserId || !reportReason || submittingReport) return;
-
-    try {
-      setSubmittingReport(true);
-      setReportMessage('');
-
-      const { error } = await supabase
-        .from('post_reports')
-        .insert({
-          post_id: post.id,
-          reporter_id: currentUserId,
-          reason: reportReason,
-          details: reportDetails.trim() || null,
-        });
-
-      if (error) {
-        if (error.code === '23505') {
-          throw new Error('Você já denunciou esta publicação.');
-        }
-        throw error;
-      }
-
-      setReportedPostIds(current => [...current, post.id]);
-      setReportingPostId(null);
-      setOpenMenuPostId(post.id);
-      setReportReason('');
-      setReportDetails('');
-      setReportMessage('Denúncia enviada. Obrigado por ajudar a manter a comunidade segura.');
-    } catch (error: any) {
-      setReportMessage(error.message || 'Não foi possível enviar sua denúncia.');
-    } finally {
-      setSubmittingReport(false);
-    }
-  }
-
-  // ENVIAR DENÚNCIA DE UM COMENTÁRIO
-  async function handleSubmitCommentReport(comment: Comment) {
-    if (!currentUserId || !commentReportReason || submittingCommentReport) return;
-
-    try {
-      setSubmittingCommentReport(true);
-      setCommentReportMessage('');
-
-      const { error } = await supabase
-        .from('comment_reports')
-        .insert({
-          comment_id: comment.id,
-          reporter_id: currentUserId,
-          reason: commentReportReason,
-          details: commentReportDetails.trim() || null,
-        });
-
-      if (error) {
-        if (error.code === '23505') {
-          throw new Error('Você já denunciou este comentário.');
-        }
-        throw error;
-      }
-
-      setReportedCommentIds(current => [...current, comment.id]);
-      setReportingCommentId(null);
-      setCommentReportReason('');
-      setCommentReportDetails('');
-      setCommentReportMessage('Denúncia enviada. Obrigado por ajudar a manter a comunidade segura.');
-    } catch (error: any) {
-      setCommentReportMessage(error.message || 'Não foi possível enviar sua denúncia.');
-    } finally {
-      setSubmittingCommentReport(false);
-    }
-  }
-
   // ATUALIZAR COMENTÁRIOS DE UMA PUBLICAÇÃO
   async function loadComments(postId: string) {
     const { data, error } = await supabase
@@ -562,25 +491,33 @@ export default function HomeScreen() {
   }
 
   return (
-    <View style={styles.screen}>
+    <KeyboardAvoidingView
+      style={styles.screen}
+      behavior={Platform.OS === 'ios' ? undefined : 'height'}
+      keyboardVerticalOffset={0}
+    >
       <StatusBar
         barStyle="dark-content"
         backgroundColor={COLORS.background}
       />
 
       <ScrollView
+        ref={feedScrollRef}
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+        automaticallyAdjustKeyboardInsets
       >
         {/* CABEÇALHO */}
         <View style={styles.header}>
-          <View>
-            <Text style={styles.brand}>
+          <View style={styles.headerText}>
+            <Text style={styles.brand} maxFontSizeMultiplier={1.15}>
               MiauConecta<Text style={styles.brandDot}>.</Text>
             </Text>
 
-            <Text style={styles.greeting}>
+            <Text style={styles.greeting} maxFontSizeMultiplier={1.2}>
               Um mundo de carinho e conexões.
             </Text>
           </View>
@@ -597,7 +534,7 @@ export default function HomeScreen() {
               BEM-VINDO À COMUNIDADE
             </Text>
 
-            <Text style={styles.welcomeTitle}>
+            <Text style={styles.welcomeTitle} maxFontSizeMultiplier={1.15}>
               Quem ama gatos{'\n'}nunca está sozinho.
             </Text>
 
@@ -624,7 +561,7 @@ export default function HomeScreen() {
 
         {/* CATEGORIAS */}
         <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>
+          <Text style={styles.sectionTitle} maxFontSizeMultiplier={1.2}>
             Explore assuntos
           </Text>
         </View>
@@ -662,7 +599,7 @@ export default function HomeScreen() {
         {/* FEED */}
         <View style={styles.feedHeader}>
           <View>
-            <Text style={styles.sectionTitle}>
+            <Text style={styles.sectionTitle} maxFontSizeMultiplier={1.2}>
               Comunidade
             </Text>
 
@@ -732,7 +669,7 @@ export default function HomeScreen() {
                   </View>
 
                   <View style={styles.authorInfo}>
-                    <Text style={styles.authorName}>
+                    <Text style={styles.authorName} maxFontSizeMultiplier={1.2}>
                       {post.author}
                     </Text>
 
@@ -742,83 +679,8 @@ export default function HomeScreen() {
                     </Text>
                   </View>
 
-                  <Pressable
-                    style={styles.moreButton}
-                    onPress={() => {
-                      setOpenMenuPostId(current => current === post.id ? null : post.id);
-                      setReportingPostId(null);
-                      setReportReason('');
-                      setReportDetails('');
-                      setReportMessage('');
-                    }}
-                    accessibilityRole="button"
-                    accessibilityLabel="Mais opções da publicação"
-                  >
-                    <Text style={styles.moreButtonText}>•••</Text>
-                  </Pressable>
+                  <Text style={styles.moreButton}>•••</Text>
                 </View>
-
-                {openMenuPostId === post.id && (
-                  <View style={styles.reportMenu}>
-                    {post.user_id === currentUserId ? (
-                      <Text style={styles.reportAlreadySent}>Esta é sua publicação. Você não pode denunciá-la.</Text>
-                    ) : reportedPostIds.includes(post.id) ? (
-                      <Text style={styles.reportAlreadySent}>{reportMessage || 'Você já enviou uma denúncia para esta publicação.'}</Text>
-                    ) : reportingPostId === post.id ? (
-                      <View>
-                        <Text style={styles.reportTitle}>Por que deseja denunciar?</Text>
-                        {[
-                          'Spam ou conteúdo enganoso',
-                          'Assédio ou discurso de ódio',
-                          'Conteúdo impróprio',
-                          'Informação perigosa ou falsa',
-                          'Outro motivo',
-                        ].map(reason => (
-                          <Pressable
-                            key={reason}
-                            style={styles.reportReasonRow}
-                            onPress={() => setReportReason(reason)}
-                          >
-                            <Text style={styles.reportRadio}>{reportReason === reason ? '●' : '○'}</Text>
-                            <Text style={styles.reportReasonText}>{reason}</Text>
-                          </Pressable>
-                        ))}
-                        <TextInput
-                          style={styles.reportDetailsInput}
-                          placeholder="Detalhes adicionais (opcional)"
-                          placeholderTextColor={COLORS.secondary}
-                          value={reportDetails}
-                          onChangeText={setReportDetails}
-                          maxLength={500}
-                          multiline
-                        />
-                        {reportMessage !== '' && (
-                          <Text style={styles.reportFeedback}>{reportMessage}</Text>
-                        )}
-                        <View style={styles.reportActions}>
-                          <Pressable onPress={() => { setReportingPostId(null); setReportReason(''); setReportDetails(''); }}>
-                            <Text style={styles.reportCancelText}>Cancelar</Text>
-                          </Pressable>
-                          <Pressable
-                            style={[styles.reportSubmitButton, (!reportReason || submittingReport) && styles.reportSubmitDisabled]}
-                            onPress={() => handleSubmitReport(post)}
-                            disabled={!reportReason || submittingReport}
-                          >
-                            {submittingReport ? <ActivityIndicator color={COLORS.white} size="small" /> : <Text style={styles.reportSubmitText}>Enviar denúncia</Text>}
-                          </Pressable>
-                        </View>
-                      </View>
-                    ) : (
-                      <Pressable
-                        style={styles.reportMenuOption}
-                        onPress={() => { setReportingPostId(post.id); setReportReason(''); setReportDetails(''); }}
-                      >
-                        <Text style={styles.reportMenuIcon}>⚑</Text>
-                        <Text style={styles.reportMenuText}>Denunciar publicação</Text>
-                      </Pressable>
-                    )}
-                  </View>
-                )}
 
                 {/* CATEGORIA */}
                 <View style={styles.postCategory}>
@@ -828,7 +690,7 @@ export default function HomeScreen() {
                 </View>
 
                 {/* CONTEÚDO */}
-                <Text style={styles.postTitle}>
+                <Text style={styles.postTitle} maxFontSizeMultiplier={1.2}>
                   {post.title}
                 </Text>
 
@@ -902,104 +764,27 @@ export default function HomeScreen() {
                       </Text>
                     ) : (
                       postComments.map(comment => (
-                        <View key={comment.id} style={styles.commentWrapper}>
-                          <View style={styles.commentCard}>
-                            <View style={styles.commentAvatar}>
-                              <Text>🐱</Text>
-                            </View>
-
-                            <View style={styles.commentInfo}>
-                              <View style={styles.commentHeader}>
-                                <Text style={styles.commentAuthor}>
-                                  {comment.author}
-                                </Text>
-                                <Pressable
-                                  style={styles.commentMoreButton}
-                                  onPress={() => {
-                                    setOpenMenuCommentId(current => current === comment.id ? null : comment.id);
-                                    setReportingCommentId(null);
-                                    setCommentReportReason('');
-                                    setCommentReportDetails('');
-                                    setCommentReportMessage('');
-                                  }}
-                                  accessibilityRole="button"
-                                  accessibilityLabel="Mais opções do comentário"
-                                >
-                                  <Text style={styles.moreButtonText}>•••</Text>
-                                </Pressable>
-                              </View>
-
-                              <Text style={styles.commentContent}>
-                                {comment.content}
-                              </Text>
-
-                              <Text style={styles.commentTime}>
-                                {formatTime(comment.created_at)}
-                              </Text>
-                            </View>
+                        <View
+                          key={comment.id}
+                          style={styles.commentCard}
+                        >
+                          <View style={styles.commentAvatar}>
+                            <Text>🐱</Text>
                           </View>
 
-                          {openMenuCommentId === comment.id && (
-                            <View style={styles.commentReportMenu}>
-                              {comment.user_id === currentUserId ? (
-                                <Text style={styles.reportAlreadySent}>Você não pode denunciar seu próprio comentário.</Text>
-                              ) : reportedCommentIds.includes(comment.id) ? (
-                                <Text style={styles.reportAlreadySent}>Você já enviou uma denúncia para este comentário.</Text>
-                              ) : reportingCommentId === comment.id ? (
-                                <View>
-                                  <Text style={styles.reportTitle}>Por que deseja denunciar este comentário?</Text>
-                                  {[
-                                    'Spam ou conteúdo enganoso',
-                                    'Assédio ou discurso de ódio',
-                                    'Conteúdo impróprio',
-                                    'Informação perigosa ou falsa',
-                                    'Outro motivo',
-                                  ].map(reason => (
-                                    <Pressable
-                                      key={reason}
-                                      style={styles.reportReasonRow}
-                                      onPress={() => setCommentReportReason(reason)}
-                                    >
-                                      <Text style={styles.reportRadio}>{commentReportReason === reason ? '●' : '○'}</Text>
-                                      <Text style={styles.reportReasonText}>{reason}</Text>
-                                    </Pressable>
-                                  ))}
-                                  <TextInput
-                                    style={styles.reportDetailsInput}
-                                    placeholder="Detalhes adicionais (opcional)"
-                                    placeholderTextColor={COLORS.secondary}
-                                    value={commentReportDetails}
-                                    onChangeText={setCommentReportDetails}
-                                    maxLength={500}
-                                    multiline
-                                  />
-                                  {commentReportMessage !== '' && (
-                                    <Text style={styles.reportFeedback}>{commentReportMessage}</Text>
-                                  )}
-                                  <View style={styles.reportActions}>
-                                    <Pressable onPress={() => { setReportingCommentId(null); setCommentReportReason(''); setCommentReportDetails(''); }}>
-                                      <Text style={styles.reportCancelText}>Cancelar</Text>
-                                    </Pressable>
-                                    <Pressable
-                                      style={[styles.reportSubmitButton, (!commentReportReason || submittingCommentReport) && styles.reportSubmitDisabled]}
-                                      onPress={() => handleSubmitCommentReport(comment)}
-                                      disabled={!commentReportReason || submittingCommentReport}
-                                    >
-                                      {submittingCommentReport ? <ActivityIndicator color={COLORS.white} size="small" /> : <Text style={styles.reportSubmitText}>Enviar denúncia</Text>}
-                                    </Pressable>
-                                  </View>
-                                </View>
-                              ) : (
-                                <Pressable
-                                  style={styles.reportMenuOption}
-                                  onPress={() => { setReportingCommentId(comment.id); setCommentReportReason(''); setCommentReportDetails(''); }}
-                                >
-                                  <Text style={styles.reportMenuIcon}>⚑</Text>
-                                  <Text style={styles.reportMenuText}>Denunciar comentário</Text>
-                                </Pressable>
-                              )}
-                            </View>
-                          )}
+                          <View style={styles.commentInfo}>
+                            <Text style={styles.commentAuthor}>
+                              {comment.author}
+                            </Text>
+
+                            <Text style={styles.commentContent}>
+                              {comment.content}
+                            </Text>
+
+                            <Text style={styles.commentTime}>
+                              {formatTime(comment.created_at)}
+                            </Text>
+                          </View>
                         </View>
                       ))
                     )}
@@ -1007,6 +792,11 @@ export default function HomeScreen() {
                     {/* CAMPO PARA COMENTAR */}
                     <View style={styles.commentInputContainer}>
                       <TextInput
+                        onFocus={() => {
+                          setTimeout(() => {
+                            feedScrollRef.current?.scrollToEnd({ animated: true });
+                          }, 280);
+                        }}
                         style={styles.commentInput}
                         placeholder="Escreva um comentário..."
                         placeholderTextColor={COLORS.secondary}
@@ -1047,7 +837,7 @@ export default function HomeScreen() {
           Você chegou ao final das publicações ♡
         </Text>
       </ScrollView>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -1064,7 +854,7 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: 20,
     paddingTop: 20,
-    paddingBottom: 30,
+    paddingBottom: 300,
     maxWidth: 760,
     width: '100%',
     alignSelf: 'center',
@@ -1075,6 +865,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 24,
+    minWidth: 0,
+  },
+
+  headerText: {
+    flex: 1,
+    minWidth: 0,
+    paddingRight: 10,
   },
 
   brand: {
@@ -1120,6 +917,7 @@ const styles = StyleSheet.create({
 
   welcomeText: {
     flex: 1,
+    minWidth: 0,
   },
 
   welcomeSmall: {
@@ -1135,6 +933,8 @@ const styles = StyleSheet.create({
     lineHeight: 29,
     fontWeight: '800',
     color: COLORS.text,
+    flexShrink: 1,
+    flexWrap: 'wrap',
   },
 
   welcomeDescription: {
@@ -1144,8 +944,9 @@ const styles = StyleSheet.create({
   },
 
   welcomeCat: {
-    fontSize: 65,
-    marginLeft: 5,
+    fontSize: 48,
+    marginLeft: 8,
+    flexShrink: 0,
   },
 
   searchContainer: {
@@ -1275,126 +1076,9 @@ const styles = StyleSheet.create({
   },
 
   moreButton: {
-    padding: 7,
-    minWidth: 30,
-    minHeight: 30,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  moreButtonText: {
     color: COLORS.secondary,
     fontSize: 16,
-  },
-
-  reportMenu: {
-    backgroundColor: '#F7F8F3',
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 13,
-    padding: 13,
-    marginTop: -5,
-    marginBottom: 14,
-  },
-
-  reportMenuOption: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 5,
-  },
-
-  reportMenuIcon: {
-    color: '#A45B54',
-    fontSize: 17,
-    marginRight: 9,
-  },
-
-  reportMenuText: {
-    color: '#A45B54',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-
-  reportTitle: {
-    color: COLORS.text,
-    fontSize: 13,
-    fontWeight: '800',
-    marginBottom: 9,
-  },
-
-  reportReasonRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 7,
-  },
-
-  reportRadio: {
-    color: COLORS.primaryDark,
-    fontSize: 16,
-    width: 25,
-  },
-
-  reportReasonText: {
-    color: COLORS.text,
-    fontSize: 11,
-    flex: 1,
-  },
-
-  reportDetailsInput: {
-    minHeight: 65,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 10,
-    backgroundColor: COLORS.white,
-    padding: 10,
-    marginTop: 8,
-    fontSize: 11,
-    color: COLORS.text,
-    outlineStyle: 'none',
-  },
-
-  reportActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 12,
-  },
-
-  reportCancelText: {
-    color: COLORS.secondary,
-    fontSize: 11,
-    fontWeight: '700',
-  },
-
-  reportSubmitButton: {
-    backgroundColor: COLORS.primaryDark,
-    borderRadius: 9,
-    paddingHorizontal: 13,
-    paddingVertical: 10,
-    minWidth: 125,
-    alignItems: 'center',
-  },
-
-  reportSubmitDisabled: {
-    opacity: 0.45,
-  },
-
-  reportSubmitText: {
-    color: COLORS.white,
-    fontSize: 10,
-    fontWeight: '800',
-  },
-
-  reportFeedback: {
-    color: '#A45B54',
-    fontSize: 10,
-    marginTop: 8,
-  },
-
-  reportAlreadySent: {
-    color: COLORS.secondary,
-    fontSize: 11,
-    lineHeight: 17,
+    padding: 5,
   },
 
   postCategory: {
@@ -1417,6 +1101,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: COLORS.text,
     marginBottom: 7,
+    flexShrink: 1,
   },
 
   postDescription: {
@@ -1506,37 +1191,10 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
 
-  commentWrapper: {
-    marginBottom: 12,
-  },
-
-  commentHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-
-  commentMoreButton: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    minWidth: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  commentReportMenu: {
-    backgroundColor: '#F7F8F3',
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 11,
-    padding: 12,
-    marginTop: 7,
-    marginLeft: 41,
-  },
-
   commentCard: {
     flexDirection: 'row',
     alignItems: 'flex-start',
+    marginBottom: 14,
   },
 
   commentAvatar: {
@@ -1580,6 +1238,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     marginTop: 5,
+    marginBottom: 90,
   },
 
   commentInput: {

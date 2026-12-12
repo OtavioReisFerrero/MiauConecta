@@ -2,7 +2,10 @@
 import type { Session } from '@supabase/supabase-js';
 import { Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import {
+  ActivityIndicator,
+  View,
+} from 'react-native';
 import { supabase } from '../lib/supabase';
 
 export default function RootLayout() {
@@ -55,8 +58,14 @@ export default function RootLayout() {
 
   return (
     <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="index" />
+
+      {/* A recuperação precisa ser acessível antes da sessão */}
+      <Stack.Screen name="redefinir-senha" />
+
       <Stack.Protected guard={!session}>
         <Stack.Screen name="login" />
+        <Stack.Screen name="recuperar-senha" />
       </Stack.Protected>
 
       <Stack.Protected guard={!!session}>
